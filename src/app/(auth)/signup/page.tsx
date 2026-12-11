@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { toast } from "sonner"
 function SignUp() {
     type Inputs = z.infer<typeof signUpSchema>
     const {
@@ -26,7 +27,7 @@ function SignUp() {
         })
         const data = await res.json()
         if (!res.ok) {
-            console.log(data.message)
+            toast(data.message)
             return
         }
         router.replace('/signin')

@@ -28,7 +28,6 @@ export function LinkView({ resource, isEditing, setIsEditing }: { resource: Reso
             })
         })
         const data = await response.json()
-        console.log(data)
         if (!response.ok) {
             toast.error(data.message)
             return

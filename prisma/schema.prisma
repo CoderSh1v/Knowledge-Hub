@@ -69,15 +69,16 @@ model Resource {
 }
 
 model File {
-  id         String   @id @default(cuid())
-  resource   Resource @relation(fields: [resourceId], references: [id])
-  resourceId String   @unique
+  id         String    @id @default(cuid())
+  resource   Resource  @relation(fields: [resourceId], references: [id])
+  resourceId String    @unique
   fileName   String
   fileURL    String
   mimeType   String
   fileSize   Int
-  publicId   String   @unique 
-  createdAt  DateTime @default(now())
+  publicId   String    @unique
+  createdAt  DateTime  @default(now())
+  deletedAt  DateTime?
 
   @@index([resourceId])
   @@index([publicId])

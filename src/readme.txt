@@ -1,0 +1,2 @@
+Right now i am doing this after like a month or so i have forgot what i was doing 
+my guess is i have to make the UI for image and pdf resource view means when user wants to update the image/pdf in their resource 
