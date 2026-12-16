@@ -62,7 +62,6 @@ model Resource {
   activityLogs ActivityLog[]
   deletedAt    DateTime?
 
-  @@unique([userId, title, type])
   @@index([userId])
   @@index([projectId])
   @@index([type])
