@@ -83,7 +83,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
             return Response.json({ message: "Invalid file upload" }, { status: 400 })
 
         const result = await uploadCloudinaryFile(file)
-        if (!result) return Response.json({ message: "Cloudinary Issue! Wait" }, { status: 400 })
+        if (result.success == false) return Response.json({ message: result.message }, { status: result.status })
         resourceData.file = {
             update: {
                 fileName: file.name,

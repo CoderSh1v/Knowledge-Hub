@@ -1,4 +1,5 @@
 import { v2 as cloudinary } from "cloudinary"
+import getCurrentUser from "./getUserId"
 
 
 cloudinary.config({
@@ -16,20 +17,40 @@ interface CloudinaryUploadResult {
 }
 
 export async function uploadCloudinaryFile(file: File) {
-    // if (!file || !(file instanceof File) || file.size >= (5 * 1024 * 1024))
-    //     return Response.json({ message: "Invalid file upload" }, { status: 400 })
-
+    const userId = await getCurrentUser()
+    if (!userId) {
+        return { message: "UserId not found", status: 400, success: false as const }
+    }
     const buffer = Buffer.from(await file.arrayBuffer())
-    const result = await new Promise<CloudinaryUploadResult>((resolve, reject) => {
-        cloudinary.uploader.upload_stream(
-            { folder: "Documents" },
-            (err, result) => {
-                if (err) reject(err)
-                else resolve(result as CloudinaryUploadResult)
-            }
-        ).end(buffer)
-    })
-    return result
+    try {
+        const result = await new Promise<CloudinaryUploadResult>((resolve, reject) => {
+            cloudinary.uploader.upload_stream(
+                {
+                    folder: "Documents",
+                    context: {
+                        userId
+                    }
+                },
+                (err, result) => {
+                    if (err) reject(err)
+                    else resolve(result as CloudinaryUploadResult)
+                }
+            ).end(buffer)
+        })
+
+        return {
+            ...result,
+            success: true as const
+        }
+    } catch (error: unknown) {
+        console.error("Cloudinary upload failed:", error)
+
+        return {
+            message: "File upload failed",
+            status: 500,
+            success: false as const
+        }
+    }
 }
 
 export async function deleteCloudinaryFile(publicId: string) {
@@ -45,3 +66,12 @@ export async function deleteCloudinaryFile(publicId: string) {
     return result;
 }
 
+export async function validateFileData(publicId: string) {
+    const result = await cloudinary.api.resource(publicId, {
+        resource_type: "image",
+        type: "upload",
+        context: true
+    })
+
+    return result
+}
