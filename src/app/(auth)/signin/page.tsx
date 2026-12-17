@@ -6,15 +6,16 @@ import { signInSchema } from "@/lib/schema"
 import { useRouter, useSearchParams, usePathname } from "next/navigation"
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Eye, EyeOff } from "lucide-react";
 import Link from 'next/link';
 import Navbar from "@/components/navbar2"
 import { toast } from "sonner"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 function SignIn() {
     type Inputs = z.infer<typeof signInSchema>
     const { register, handleSubmit, formState: { errors }, } = useForm<Inputs>({ resolver: zodResolver(signInSchema) })
-
+    const [showPassword, setShowPassword] = useState(false)
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -23,11 +24,11 @@ function SignIn() {
             setTimeout(() => {
                 toast("You have been logged out. Please sign in again.", { position: "top-center", });
             }, 1);
-                const params = new URLSearchParams(searchParams.toString());
-                params.delete("reason");
-                const query = params.toString();
-                router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false, });
-           
+            const params = new URLSearchParams(searchParams.toString());
+            params.delete("reason");
+            const query = params.toString();
+            router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false, });
+
         }
     }, []);
 
@@ -63,10 +64,19 @@ function SignIn() {
                         {/* Password Field */}
                         <div>
                             <label htmlFor="password" className="block text-sm font-medium text-gray-900 mb-2">Password</label>
-                            <Input type="password" placeholder="••••••••"{...register('password')} className="w-full" />
+                            <div className="relative">
+                                <Input type={showPassword ? "text" : "password"} placeholder="••••••••"{...register('password')} className="w-full" />
+                                <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                                    onClick={() => setShowPassword((prev) => !prev)}
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                >
+                                    {showPassword ? <EyeOff /> : <Eye />}
+                                </Button>
+                            </div>
+                            <span className="text-xs text-right flex justify-end mt-2" >Forgot Password?</span>
                             {errors.password && (<p className="text-sm text-red-500">  {errors.password.message}</p>)}
-
                         </div>
+
                         <Button type="submit" className="w-full">Sign In</Button>
                     </form>
 
