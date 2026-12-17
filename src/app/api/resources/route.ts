@@ -1,50 +1,88 @@
 import getCurrentUser from "@/lib/getUserId";
 import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/db";
-import { ResourceType } from "@/generated/prisma/client";
-interface CreateResourceRequest {
-   formData: {
-      title: string;
-      resourceType: ResourceType;
-      description: string | null;
-      tags: string[];
-      url: string | null;
-   }
-   projectId: string,
-   file: {
-      fileName: string,
-      fileSize: number,
-      fileURL: string,
-      mimeType: string,
-      publicId: string
-   }
-}
-export async function POST(req: Request) {
-   try {
-      const userId = await getCurrentUser();
-      if (!userId) return Response.json({ success: false, message: "UserId not found" }, { status: 401 })
+import { z } from "zod"
 
-      const data: CreateResourceRequest = await req.json()
-      const { title, resourceType } = data.formData
-      if (!title || !resourceType) return Response.json({ message: "title is required" }, { status: 400 })
-      let { description, tags, url } = data.formData
-      const uniqueTags: string[] = [...new Set(tags.map((tag: string) => tag.trim().toLowerCase()))];
-
-      if (!description) description = null;
-      if (resourceType === "NOTE") {
-         description = null;
-         url = null;
+const createResourceSchema = z.object({
+   formData: z.object({
+      title: z.string().trim().min(1).max(20),
+      resourceType: z.enum(['NOTE', 'PDF', 'IMAGE', 'LINK']),
+      description: z.string().trim().max(200).optional(),
+      url: z.url().trim().optional(),
+      tags: z.array(z.string().trim().toLowerCase().min(1).max(10)).default([]).transform(tags => [...new Set(tags)]),
+   }),
+   projectId: z.string().trim().min(1),
+   fileId: z.string().trim().min(1).optional()
+}).superRefine((data, ctx) => {
+   if (data.formData.resourceType === "LINK") {
+      if (!data.formData.url) {
+         ctx.addIssue({
+            code: "custom",
+            path: ["formData", "url"],
+            message: "URL is required"
+         })
       }
-      if (resourceType === "LINK" && !url) return Response.json({ message: "URL is required for link type" }, { status: 400 })
+   }
+   if (data.formData.resourceType === "PDF" || data.formData.resourceType === "IMAGE") {
+      if (!data.fileId) {
+         ctx.addIssue({
+            code: "custom",
+            path: ["file"],
+            message: "File is required"
+         })
+         return
+      }
 
+   }
+}).transform((data) => {
+   if (data.formData.resourceType === "NOTE") {
+      data.formData.url = undefined
+      data.fileId = undefined
+      data.formData.description = undefined
+   }
+   if (data.formData.resourceType === "LINK") {
+      data.fileId = undefined
+   }
+   if (data.formData.resourceType === "PDF" || data.formData.resourceType === "IMAGE") {
+      data.formData.url = undefined
+
+   }
+   return data
+})
+
+
+
+export async function POST(req: Request) {
+   const userId = await getCurrentUser();
+   if (!userId) return Response.json({ success: false, message: "UserId not found" }, { status: 401 })
+
+   const request = await req.json()
+   try {
+      const result = createResourceSchema.safeParse(request)
+      if (!result.success) {
+         return Response.json({ message: result.error.issues }, { status: 400 })
+      }
+
+      const validatedData = result.data
+      const authorized = await prisma.project.findUnique({
+         where: { id: validatedData.projectId, userId: userId }
+      })
+      if (!authorized) {
+         return Response.json({ message: "Unauthorized" }, { status: 403 })
+      }
+      if (authorized.deletedAt) {
+         return Response.json({ message: "Project is in trash" }, { status: 410 })
+      }
+
+      const formData = validatedData.formData;
       let resourceData: Prisma.ResourceCreateInput = {
-         title: title.toLowerCase(),
-         displayName: title,
-         type: resourceType,
-         description: description,
-         externalLink: url,
+         title: formData.title.toLowerCase(),
+         displayName: formData.title,
+         type: formData.resourceType,
+         description: formData.description,
+         externalLink: formData.url,
          resourceTags: {
-            create: uniqueTags.map((tag: string) => {
+            create: formData.tags.map((tag: string) => {
                return {
                   tag: {
                      connectOrCreate: {
@@ -56,26 +94,65 @@ export async function POST(req: Request) {
             })
          },
          user: { connect: { id: userId } },
-         project: { connect: { id: data.projectId } }
+         project: { connect: { id: validatedData.projectId } }
       }
-      const file = data.file
-      if (resourceType === "PDF" || resourceType === "IMAGE") {
-         if (!file) return Response.json({ message: "File is missing" }, { status: 400 })
-         url = null;
-         resourceData.file = { create: file }
+
+
+
+
+      try {
+         const resource = await prisma.$transaction(async (tx) => {
+            const resource = await tx.resource.create({
+               data: resourceData
+            })
+
+            if (validatedData.fileId) {
+               await tx.file.update({
+                  where: {
+                     id: validatedData.fileId,
+                     userId: userId,
+                     status: "PENDING",
+                     AND: [
+                        { resourceId: null },
+                        { deletedAt: null }
+                     ]
+                  },
+                  data: {
+                     status: "ATTACHED",
+                     resource: {
+                        connect: {
+                           id: resource.id
+                        }
+                     }
+                  }
+               })
+            }
+
+            return resource
+         })
+
+         return Response.json(
+            { message: 'resource created', resourceId: resource.id }, { status: 201 }
+         )
+
+      } catch (error) {
+
+         console.error("Resource creation failed", error)
+         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            return Response.json({
+               message: "Title already exists on the resource type"
+            }, { status: 409 })
+         }
+         return Response.json(
+            { message: "An unexpected error occured" }, { status: 500 }
+         );
       }
-      const resource = await prisma.resource.create({ data: resourceData })
-      
-      return Response.json({ message: 'resource created', }, { status: 201 })
+
    } catch (err: unknown) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-         return Response.json({
-            success: false,
-            message: `Title already exists on the resource type `
-         }, { status: 409 })
-      }
+      console.error(err)
       return Response.json(
-         { success: false, err }, { status: 500 }
+         { message: "An unexpected error occured" }, { status: 500 }
       );
+
    }
 }

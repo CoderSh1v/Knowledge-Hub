@@ -65,7 +65,7 @@ const SingleProject = () => {
                     <DeleteButton id={params.id} />
                 </div>
                 <br />
-            <CreateResourceDialog projectId={params.id}/>
+            <CreateResourceDialog projectId={params.id} onSuccess={getProject}/>
             <ResourceSection resources={resources} projectId ={params.id} onDelete={getProject}/>
             </div>
         </main>

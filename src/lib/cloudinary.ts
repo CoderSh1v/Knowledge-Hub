@@ -14,6 +14,7 @@ interface CloudinaryUploadResult {
     created_at: string,
     bytes: number,
     secure_url: string,
+    format: string
 }
 
 export async function uploadCloudinaryFile(file: File) {
@@ -64,14 +65,4 @@ export async function deleteCloudinaryFile(publicId: string) {
     }
 
     return result;
-}
-
-export async function validateFileData(publicId: string) {
-    const result = await cloudinary.api.resource(publicId, {
-        resource_type: "image",
-        type: "upload",
-        context: true
-    })
-
-    return result
 }

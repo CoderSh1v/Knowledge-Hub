@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 
 type ResourceType = 'NOTE' | 'PDF' | 'IMAGE' | 'LINK';
 
-export default function CreateResourceDialog({ projectId }: { projectId: string }) {
+export default function CreateResourceDialog({ projectId, onSuccess }: { projectId: string, onSuccess: () => Promise<void> }) {
     const router = useRouter();
     const [open, setOpen] = useState(false);
     const [tagInput, setTagInput] = useState('');
@@ -44,24 +44,32 @@ export default function CreateResourceDialog({ projectId }: { projectId: string 
         let uploadResponse = null;
         if (formData.file) {
             const fd = new FormData();
+            const data = { title: formData.title, type: resourceType }
             fd.append("file", formData.file);
+            fd.append("body", JSON.stringify(data))
             const response = await fetch("/api/upload", {
                 method: "POST",
                 body: fd,
             })
             uploadResponse = await response.json()
+            if (!response.ok) {
+                toast.error("File upload failed")
+                return
+            }
         }
         const response = await fetch('/api/resources', {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ formData, projectId, file: uploadResponse.fileDetails })
+            body: JSON.stringify({ formData, projectId, fileId: uploadResponse?.fileId })
         })
         const data = await response.json()
         if (!response.ok) {
             toast.error(data.message)
             return
         }
-        if (resourceType === 'NOTE') router.push(`/resources/${data.id}`)
+        if (resourceType === 'NOTE') router.push(`/resources/${data.resourceId}`)
+        else await onSuccess();
+
         setOpen(false);
         setTagInput('');
         reset()
@@ -144,7 +152,7 @@ export default function CreateResourceDialog({ projectId }: { projectId: string 
                                                     htmlFor="file-upload"
                                                     className="cursor-pointer text-sm text-gray-600"
                                                 >
-                                                    {file?.[0] ? (<span className="text-green-600"> {file[0].name}</span>) :
+                                                    {file?.[0] ? (<span > {file[0].name}</span>) :
                                                         (
                                                             <>
                                                                 <div>Click to upload or drag and drop</div>

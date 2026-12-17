@@ -22,6 +22,7 @@ model User {
   tags         Tag[]
   activityLogs ActivityLog[]
   sessions     Session[]
+  files        File[]
 
   @@index([id])
 }
@@ -62,25 +63,28 @@ model Resource {
   activityLogs ActivityLog[]
   deletedAt    DateTime?
 
+  // There is a partial index here ("projectId", "title", "type") WHERE "deletedAt" IS NULL;
   @@index([userId])
   @@index([projectId])
   @@index([type])
 }
 
 model File {
-  id         String    @id @default(cuid())
-  resource   Resource  @relation(fields: [resourceId], references: [id])
-  resourceId String    @unique
+  id         String       @id @default(cuid())
+  resource   Resource?    @relation(fields: [resourceId], references: [id])
+  resourceId String?      @unique
+  user       User         @relation(fields: [userId], references: [id])
+  userId     String
   fileName   String
   fileURL    String
   mimeType   String
   fileSize   Int
-  publicId   String    @unique
-  createdAt  DateTime  @default(now())
+  publicId   String       @unique
+  createdAt  DateTime     @default(now())
   deletedAt  DateTime?
+  status     FileStatus   @default(PENDING)
 
-  @@index([resourceId])
-  @@index([publicId])
+  @@index([userId])
 }
 
 model Tag {
@@ -149,4 +153,10 @@ enum ResourceType {
 enum Status {
   ACTIVE
   ARCHIVED
+}
+
+enum FileStatus {
+  PENDING
+  ATTACHED
+  DELETING
 }
