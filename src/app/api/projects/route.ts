@@ -45,7 +45,7 @@ export async function GET(req: Request) {
         if (projects.length ===0) {
             return Response.json({ success: false, message: "There are no projects" }, { status: 404 })
         }
-        return Response.json({ success: true, projects }, { status: 201 })
+        return Response.json({ success: true, projects }, { status: 200 })
     }
     catch (error: any) {
         return Response.json({ success: false, message: error.message }, { status: 404 })

@@ -28,6 +28,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         ...resource,
         resourceTags: resource.resourceTags?.map((rt) => rt.tag)
     }))
+   
     return Response.json({
         success: true,
         project,
@@ -61,11 +62,11 @@ export async function DELETE(
             user: { connect: { id: userId } },
             project: { connect: { id: project.id } },
             metadata: {
-                message: "Project Soft Deleted"
+                message: "Project moved to trash"
             }
         }
     })
-    return Response.json({ success: true, message: "Project Soft Deleted" }, { status: 202 })
+    return Response.json({ success: true, message: "Project moved to trash" }, { status: 202 })
 
 }
 
