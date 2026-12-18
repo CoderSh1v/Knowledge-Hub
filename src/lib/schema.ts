@@ -1,5 +1,4 @@
 import z from "zod"
-
 export const signUpSchema = z.object({
     name: z.string().trim().min(1, "Name is required "),
     email: z.email({ error: (issue) => issue.input === "" ? "Email is required" : "Invalid email address" }),
@@ -28,12 +27,14 @@ export const newProjectSchema = z.object({
 })
 
 const MAX_SIZE = 5 * 1024 * 1024
+export const imageMimeTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+
 export const newResourceSchema = z.object({
     resourceType: z.enum(['NOTE', 'PDF', 'IMAGE', 'LINK']),
-    title: z.string().trim().min(1, { message: "Resource name is required" }),
-    description: z.string().optional(),
-    url: z.string().optional(),
-    tags: z.array(z.string()).default([]),
+    title: z.string().trim().min(1, { message: "Resource name is required" }).max(20, { message: "Name cannot be more than 20 characters" }),
+    description: z.string().trim().max(200, { message: "description cannot be more than 200 charcters" }).optional(),
+    url: z.url().trim().optional(),
+    tags: z.array(z.string().trim().toLowerCase().min(1).max(20, { message: "tag name cannot be more than 20 characters" })).default([]),
     file: z
         .unknown()
         .transform((value) => {
@@ -89,11 +90,11 @@ export const newResourceSchema = z.object({
                 path: ["file"],
                 message: "File is required",
             });
-        } else if (!data.file.type.startsWith("image/")) {
+        } else if (!imageMimeTypes.includes(data.file.type)) {
             ctx.addIssue({
                 code: "custom",
                 path: ["file"],
-                message: "Please upload an image",
+                message: "Please upload an appropriate image format",
             });
         }
     }

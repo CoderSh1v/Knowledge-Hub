@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from '@/components/ui/dialog';
@@ -24,7 +24,7 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
         { id: 'LINK', label: 'Link', description: 'Save useful links' },
     ];
 
-    const { register, watch, handleSubmit, reset, setValue, formState: { errors } } =
+    const { register, watch, handleSubmit, reset, setValue, formState: { errors, isSubmitting } } =
         useForm<z.input<typeof newResourceSchema>, any, z.output<typeof newResourceSchema>
         >({ resolver: zodResolver(newResourceSchema) })
     const resourceType = watch('resourceType')
@@ -39,10 +39,10 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
     const handleRemoveTag = (tagToRemove: string) => {
         setValue('tags', tags.filter(tag => tag !== tagToRemove));
     };
-
+    const fileId = useRef("")
     const onSubmit: SubmitHandler<z.output<typeof newResourceSchema>> = async (formData) => {
-        let uploadResponse = null;
-        if (formData.file) {
+
+        if (formData.file && (!fileId.current || fileId.current.trim().length <= 0)) {
             const fd = new FormData();
             const data = { title: formData.title, type: resourceType }
             fd.append("file", formData.file);
@@ -51,16 +51,17 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
                 method: "POST",
                 body: fd,
             })
-            uploadResponse = await response.json()
+            const uploadResponse = await response.json()
             if (!response.ok) {
                 toast.error("File upload failed")
                 return
             }
+            fileId.current = uploadResponse.fileId
         }
         const response = await fetch('/api/resources', {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ formData, projectId, fileId: uploadResponse?.fileId })
+            body: JSON.stringify({ formData, projectId, fileId: fileId.current })
         })
         const data = await response.json()
         if (!response.ok) {
@@ -72,12 +73,14 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
 
         setOpen(false);
         setTagInput('');
+        fileId.current = ""
         reset()
     };
 
     const handleClose = () => {
         setOpen(false);
         setTagInput('');
+        fileId.current = ""
         reset()
     };
 
@@ -86,7 +89,7 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
             <Button onClick={() => setOpen(true)}>Add Resource</Button>
 
             <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) handleClose(); }}>
-                <DialogContent className="max-w-md" aria-describedby={undefined}>
+                <DialogContent className="max-w-md" aria-describedby={""}>
                     <form onSubmit={handleSubmit(onSubmit)}>
                         {/* Type Selection View */}
                         {!resourceType ? (
@@ -96,7 +99,12 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
                                 </DialogHeader>
                                 <div className="grid grid-cols-2 gap-3">
                                     {resourceTypes.map((type) => (
-                                        <button type="button" key={type.id} onClick={() => { setValue('resourceType', type.id); }}
+                                        <button type="button" key={type.id} onClick={
+                                            () => {
+                                                fileId.current = ""
+                                                setValue('resourceType', type.id)
+                                            }
+                                        }
                                             className="border border-gray-200 rounded-lg p-4 hover:border-gray-400 hover:bg-gray-50 transition text-left">
                                             <div className="font-semibold text-gray-900">{type.label}</div>
                                             <div className="text-xs text-gray-600">{type.description}</div>
@@ -143,7 +151,7 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
                                             <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition">
                                                 <input
                                                     type="file"
-                                                    {...register('file')}
+                                                    {...register('file', { onChange: (e) => { fileId.current = "" } })}
                                                     accept={resourceType === 'PDF' ? '.pdf' : 'image/*'}
                                                     className="hidden"
                                                     id="file-upload"
@@ -211,7 +219,9 @@ export default function CreateResourceDialog({ projectId, onSuccess }: { project
                                     <DialogClose asChild>
                                         <Button type="button" variant="outline" >Back</Button>
                                     </DialogClose>
-                                    <Button type='submit'>Create</Button>
+                                    <Button type="submit" disabled={isSubmitting}>
+                                        {isSubmitting ? "Creating..." : "Create"}
+                                    </Button>
                                 </div>
                             </>
                         )}
