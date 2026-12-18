@@ -2,15 +2,8 @@ import { deleteCloudinaryFile, uploadCloudinaryFile } from "@/lib/cloudinary"
 import getCurrentUser from "@/lib/getUserId";
 import prisma from "@/lib/db";
 import z from "zod"
+import { mimeTypes, verifyMimeType } from "@/app/utils/verifyMimeType";
 
-const mimeTypes: Record<string, string | undefined> = {
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    webp: "image/webp",
-    gif: "image/gif",
-    pdf: "application/pdf"
-}
 const bodySchema = z.object({
     title: z.string().trim().min(1),
     type: z.enum(["PDF", "IMAGE"])
@@ -55,23 +48,20 @@ export async function POST(req: Request) {
 
     const { file, body } = validatedBody.data;
 
-    const result = await uploadCloudinaryFile(file)
+    const result = await uploadCloudinaryFile(file, userId)
     if (result.success === false) {
         return Response.json({ message: result.message }, { status: result.status })
     }
-    const mimeType = mimeTypes[result.format.toLowerCase()];
+    const validation = verifyMimeType(body.type, mimeTypes[result.format.toLowerCase()]);
 
-    if (!mimeType) {
-        return Response.json({ message: "Unsupported file format" }, { status: 415 })
-    }
+    if (!validation.success) {
+        try {
+            await deleteCloudinaryFile(result.public_id)
+        } catch (error) {
+            console.error({ message: "Cloudinary deletion failed", error })
+        }
 
-    const isValidType = (body.type === "PDF" && mimeType === "application/pdf") || (body.type === "IMAGE" && mimeType.startsWith("image/"));
-
-
-    if (!isValidType) {
-        return Response.json({
-            message: "File format does not match requested type"
-        }, { status: 400 })
+        return Response.json({ message: validation.message }, { status: validation.status })
     }
 
     try {
@@ -79,7 +69,7 @@ export async function POST(req: Request) {
             data: {
                 fileName: body.title,
                 fileSize: result.bytes,
-                mimeType,
+                mimeType: validation.mimeType,
                 fileURL: result.secure_url,
                 publicId: result.public_id,
                 user: { connect: { id: userId } },
@@ -89,7 +79,13 @@ export async function POST(req: Request) {
         return Response.json({ message: "File uploaded", fileId: output.id }, { status: 201 })
     } catch (error: unknown) {
         console.error(error)
-        await deleteCloudinaryFile(result.public_id)
+        try {
+            await deleteCloudinaryFile(result.public_id)
+        } catch (error) {
+            console.error({ message: "Cloudinary deletion failed", error })
+        }
         return Response.json({ message: "Unexpected error occured" }, { status: 500 })
     }
 }
+
+

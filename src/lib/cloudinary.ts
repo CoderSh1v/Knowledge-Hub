@@ -1,5 +1,4 @@
 import { v2 as cloudinary } from "cloudinary"
-import getCurrentUser from "./getUserId"
 
 
 cloudinary.config({
@@ -17,20 +16,15 @@ interface CloudinaryUploadResult {
     format: string
 }
 
-export async function uploadCloudinaryFile(file: File) {
-    const userId = await getCurrentUser()
-    if (!userId) {
-        return { message: "UserId not found", status: 400, success: false as const }
-    }
+export async function uploadCloudinaryFile(file: File, userId: string) {
+
     const buffer = Buffer.from(await file.arrayBuffer())
     try {
         const result = await new Promise<CloudinaryUploadResult>((resolve, reject) => {
             cloudinary.uploader.upload_stream(
                 {
                     folder: "Documents",
-                    context: {
-                        userId
-                    }
+                    context: { userId }
                 },
                 (err, result) => {
                     if (err) reject(err)
