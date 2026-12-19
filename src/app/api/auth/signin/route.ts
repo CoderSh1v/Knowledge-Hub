@@ -1,37 +1,30 @@
 import prisma from "@/lib/db";
 import bcrypt from "bcryptjs";
-import { generateSessionId } from "@/app/utils/generateSessionId";
-import { createCookie } from "@/app/utils/cookie";
-import { cookies } from "next/headers";
+import { generateSessionId } from "@/app/utils/generateSessionId"
+import { createCookie } from "@/app/utils/cookie"
 
 export async function POST(req: Request) {
     const { email, password } = await req.json()
     const user = await prisma.user.findUnique({ where: { email: email } });
-    if (!user) {
-        return Response.json({
-            success: false,
-            message: "Invalid Email"
-        }, { status: 401 })
-    }
+    if (!user)
+        return Response.json({ message: "Invalid Email" }, { status: 401 })
+
     const comparePswd = await bcrypt.compare(password, user.passwordHash)
-    if (!comparePswd) {
-        return Response.json({
-            success: false,
-            message: "Incorrect Password"
-        }, { status: 401 })
-    }
-    const sessionId = generateSessionId() 
+    if (!comparePswd)
+        return Response.json({ message: "Incorrect Password" }, { status: 401 })
+
+    const sessionId = generateSessionId()
+
+    const expiresAt = new Date(Date.now() + 60 * 60 * 24 * 7 * 1000)
+
     await prisma.session.create({
         data: {
-            sessionId: sessionId,
-            userId: user.id,
-            expiresIn: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+            sessionId,
+            expiresIn: expiresAt,
+            userId: user.id
         }
     })
-    await createCookie(sessionId)
-    
-    return Response.json({
-        success: true,
-        message: "Sign In Successfull"
-    }, { status: 200 })
+    await createCookie(sessionId, expiresAt)
+
+    return Response.json({ message: "Sign In Successfull" }, { status: 200 })
 }
