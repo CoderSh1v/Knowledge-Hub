@@ -1,28 +1,17 @@
 import prisma from "@/lib/db";
-import getCurrentUser from "@/lib/getUserId";
+import verifySession from "@/lib/verifySession";
 import { uploadCloudinaryFile } from "@/lib/cloudinary"
 import { Prisma } from "@/generated/prisma/client";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
     const { id } = await params
-    const userId = await getCurrentUser();
-    if (!userId) {
-        return Response.json({
-            success: false,
-            message: "User Id not Found"
-        }, { status: 404 })
-    }
     const fullResource = await prisma.resource.findFirst({
-        where: {
-            id: id,
-            userId: userId
-        },
+        where: { id, userId: session.userId },
         include: {
-            resourceTags: {
-                include: {
-                    tag: true
-                }
-            },
+            resourceTags: { include: { tag: true } },
             file: true
         }
     })
@@ -34,9 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
     const { id } = await params
-    const userId = await getCurrentUser();
-    if (!userId) return Response.json({ message: "User Id not Found" }, { status: 404 })
 
     const { body } = await req.json()
 
@@ -51,9 +41,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 // Using PUT cause patch has been written already for link and note data (will do this later if found issues)
 // This PUT is for File (PDF,IMAGE) Data 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
     const { id } = await params
-    const userId = await getCurrentUser()
-    if (!userId) return Response.json({ message: "User Id not Found" }, { status: 404 })
 
     const body = await req.formData()
     const title = body.get('title')?.slice() as string
@@ -62,7 +53,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const fileType = body.get('type')
 
     const existingResource = await prisma.resource.findFirst({
-        where: { id, userId, deletedAt: null },
+        where: { id, userId: session.userId, deletedAt: null },
         include: { file: true }
     })
 
@@ -82,7 +73,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         if (!(file instanceof File) || file.size >= (5 * 1024 * 1024))
             return Response.json({ message: "Invalid file upload" }, { status: 400 })
 
-        const result = await uploadCloudinaryFile(file, userId)
+        const result = await uploadCloudinaryFile(file, session.userId)
         if (result.success == false) return Response.json({ message: result.message }, { status: result.status })
         resourceData.file = {
             update: {
@@ -96,7 +87,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     await prisma.resource.update({
-        where: { userId, id },
+        where: { userId: session.userId, id },
         data: resourceData
     })
 
@@ -111,14 +102,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
 }
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
     const { id } = await params
-    const userId = await getCurrentUser();
-    if (!userId) {
-        return Response.json({
-            success: false,
-            message: "User Id not Found"
-        }, { status: 404 })
-    }
     await prisma.resource.update({
         where: { id: id },
         data: { deletedAt: new Date() }
@@ -126,7 +113,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     await prisma.activityLog.create({
         data: {
             actionType: "RESOURCE_DELETED",
-            user: { connect: { id: userId } },
+            user: { connect: { id: session.userId } },
             resource: { connect: { id: id } },
             metadata: { message: "Resource moved to trash" }
         }

@@ -1,10 +1,11 @@
-import getCurrentUser from "@/lib/getUserId";
+import verifySession from "@/lib/verifySession";
 import prisma from "@/lib/db";
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string, tagId: string }> }) {
     const { id, tagId } = await params;
-    const userId = await getCurrentUser();
-    if (!userId) return Response.json({ message: "User Id not Found" }, { status: 404 })
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
 
     const tagExists = await prisma.resourceTag.findUnique({ where: { resourceId_tagId: { resourceId: id, tagId } } })
 

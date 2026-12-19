@@ -1,4 +1,4 @@
-import getCurrentUser from "@/lib/getUserId"
+import verifySession from "@/lib/verifySession"
 import { Prisma } from "@/generated/prisma/client"
 import prisma from "@/lib/db"
 import { z } from "zod"
@@ -56,8 +56,9 @@ const createResourceSchema = z.object({
 
 export async function POST(req: Request) {
    try {
-      const userId = await getCurrentUser();
-      if (!userId) throw new ApiError("Unauthorized", 401)
+      const session = await verifySession();
+      if (!session.success)
+         return Response.json({ message: session.message }, { status: session.status })
 
       let request: unknown;
 
@@ -91,16 +92,16 @@ export async function POST(req: Request) {
             create: formData.tags.map(tag => ({
                tag: {
                   connectOrCreate: {
-                     where: { userId_name: { userId, name: tag } },
+                     where: { userId_name: { userId: session.userId, name: tag } },
                      create: {
                         name: tag,
-                        user: { connect: { id: userId } }
+                        user: { connect: { id: session.userId } }
                      }
                   }
                }
             }))
          },
-         user: { connect: { id: userId } },
+         user: { connect: { id: session.userId } },
          project: { connect: { id: validatedData.projectId } }
       };
 
@@ -109,7 +110,7 @@ export async function POST(req: Request) {
          const project = await tx.project.findUnique({
             where: {
                id: validatedData.projectId,
-               userId
+               userId: session.userId
             }
          });
 
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
             const file = await tx.file.update({
                where: {
                   id: validatedData.fileId,
-                  userId,
+                  userId: session.userId,
                   status: "PENDING",
                   AND: [{ resourceId: null }, { deletedAt: null }]
                },

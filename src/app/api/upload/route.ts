@@ -1,5 +1,5 @@
 import { deleteCloudinaryFile, uploadCloudinaryFile } from "@/lib/cloudinary"
-import getCurrentUser from "@/lib/getUserId";
+import verifySession from "@/lib/verifySession";
 import prisma from "@/lib/db";
 import z from "zod"
 import { mimeTypes, verifyMimeType } from "@/app/utils/verifyMimeType";
@@ -30,8 +30,9 @@ const uploadSchema = z.object({
 
 
 export async function POST(req: Request) {
-    const userId = await getCurrentUser();
-    if (!userId) return Response.json({ success: false, message: "UserId not found" }, { status: 401 })
+    const session = await verifySession();
+    if (!session.success)
+        return Response.json({ message: session.message }, { status: session.status })
 
     const requestData = await req.formData();
 
@@ -48,7 +49,7 @@ export async function POST(req: Request) {
 
     const { file, body } = validatedBody.data;
 
-    const result = await uploadCloudinaryFile(file, userId)
+    const result = await uploadCloudinaryFile(file, session.userId)
     if (result.success === false) {
         return Response.json({ message: result.message }, { status: result.status })
     }
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
                 mimeType: validation.mimeType,
                 fileURL: result.secure_url,
                 publicId: result.public_id,
-                user: { connect: { id: userId } },
+                user: { connect: { id: session.userId } },
             }
         })
 
