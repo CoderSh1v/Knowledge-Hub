@@ -8,15 +8,16 @@ import Navbar from '@/components/navbar'
 import ChangeStatusButton from '@/components/projects/changeStatusButton'
 import EditButton from '@/components/projects/editDialog'
 import CreateResourceDialog from '@/components/projects/createResourceDialog'
+import { FolderX } from "lucide-react"
 import ResourceSection from "@/components/resources/resourceSection"
 
 type Project = {
     name: string,
     id: string,
-    description?: string,
+    description?: string ,
     status: 'ACTIVE' | 'ARCHIVED',
     userId: string,
-    createadAt: string,
+    createdAt: string,
     updatedAt: string,
     deletedAt?: string
 }
@@ -25,21 +26,34 @@ const SingleProject = () => {
     const params = useParams<{ id: string }>()
     const [project, setProject] = useState<Project | null>(null)
     const [resources, setResources] = useState([])
-    useEffect(() => {
-        getProject()
-    }, [])
+    const [loading, setLoading] = useState(true)
+
+    useEffect(() => { getProject() }, [])
+
     const getProject = async () => {
+        setLoading(true)
         const response = await fetch(`/api/projects/${params.id}`)
         const data = await response.json()
         if (!response.ok) {
             toast.error(data.message)
+            setLoading(false)
             return
         }
         setProject(data.project)
         setResources(data.resources)
+        setLoading(false)
     }
 
-    if (!project) return (<>Loading...</>)
+    if (loading) return <>Loading...</>
+    if (!project) return (
+        <div className="flex flex-col items-center justify-center gap-2 py-12">
+            <FolderX className="h-10 w-10 text-muted-foreground" />
+            <p className="text-lg font-medium">Project not found</p>
+            <p className="text-base text-muted-foreground">
+                This project may have been deleted or moved.
+            </p>
+        </div>
+    )
     const config = statusConfig[project.status];
     return (<div>
 
@@ -65,8 +79,8 @@ const SingleProject = () => {
                     <DeleteButton id={params.id} />
                 </div>
                 <br />
-            <CreateResourceDialog projectId={params.id} onSuccess={getProject}/>
-            <ResourceSection resources={resources} projectId ={params.id} onDelete={getProject}/>
+                <CreateResourceDialog projectId={params.id} onSuccess={getProject} />
+                <ResourceSection resources={resources} projectId={params.id} onDelete={getProject} />
             </div>
         </main>
     </div>

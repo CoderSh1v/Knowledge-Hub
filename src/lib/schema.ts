@@ -19,9 +19,10 @@ export const signInSchema = z.object({
 export const newProjectSchema = z.object({
     title: z.string()
         .trim()
-        .min(1, { message: "Project name cannot be empty" }),
+        .min(1, { message: "Project name cannot be empty" })
+        .max(20, { message: "Project's title cannot be more than 20 characters" }),
     description: z.string()
-        .max(300, { message: "Description cannot have more than 300 words" })
+        .max(300, { message: "Description cannot have more than 300 characters" })
         .optional()
 
 })
@@ -35,8 +36,7 @@ export const newResourceSchema = z.object({
     description: z.string().trim().max(200, { message: "description cannot be more than 200 charcters" }).optional(),
     url: z.url().trim().optional(),
     tags: z.array(z.string().trim().toLowerCase().min(1).max(20, { message: "tag name cannot be more than 20 characters" })).default([]),
-    file: z
-        .unknown()
+    file: z.unknown()
         .transform((value) => {
             if (typeof FileList !== "undefined" && value instanceof FileList) return value.item(0) ?? undefined;
 
