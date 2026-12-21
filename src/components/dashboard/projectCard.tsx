@@ -1,13 +1,11 @@
-"use Client"
+"use client"
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
 
 export interface Project {
     name: string;
     id: string;
-    description?: string;
-    status: 'ACTIVE' | 'ARCHIVED';
-    deletedAt? : null | string 
+    description?: string | null;
+    status: 'ACTIVE' | 'ARCHIVED'
 }
 export const statusConfig = {
     ACTIVE: {

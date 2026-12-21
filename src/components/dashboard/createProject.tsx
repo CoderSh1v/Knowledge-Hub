@@ -19,7 +19,7 @@ const CreateProject = () => {
         register,
         handleSubmit,
         setError,
-        formState: { errors }
+        formState: { errors, isSubmitting }
     } = useForm<Inputs>({ resolver: zodResolver(newProjectSchema) })
     const onSubmit: SubmitHandler<Inputs> = async (formData) => {
         const response = await fetch("/api/projects", {
@@ -41,7 +41,7 @@ const CreateProject = () => {
     return (
         <Dialog>
             <DialogTrigger asChild>
-                <Button variant="outline">Add Project</Button>
+                <Button variant="outline">Create Project</Button>
 
             </DialogTrigger>
             <DialogContent className="sm:max-w-sm" aria-describedby={undefined} >
@@ -62,7 +62,9 @@ const CreateProject = () => {
                         </Field>
                     </FieldGroup>
                     <DialogFooter className="flex justify-center">
-                        <Button type="submit" >Save </Button><br />
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting ? "Creating..." : "Create"}
+                        </Button>
 
                     </DialogFooter>
                 </form>
