@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 
 export function LinkView({ resource, isEditing, setIsEditing }: { resource: ResourceProps['resource'], isEditing: boolean, setIsEditing: Dispatch<SetStateAction<boolean>> }) {
-    const [editTitle, setEditTitle] = useState(resource.displayName);
+    const [editName, setEditName] = useState(resource.displayName);
     const [editDescription, setEditDescription] = useState(resource.description || '');
     const [editUrl, setEditUrl] = useState(resource.externalLink || '');
     const router = useRouter();
@@ -20,8 +20,7 @@ export function LinkView({ resource, isEditing, setIsEditing }: { resource: Reso
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 body: {
-                    title: editTitle.toLowerCase().trim(),
-                    displayName: editTitle.trim(),
+                    name: editName.trim(),
                     description: editDescription,
                     externalLink: editUrl
                 }
@@ -50,7 +49,7 @@ export function LinkView({ resource, isEditing, setIsEditing }: { resource: Reso
                     <div className="space-y-4">
                         <div>
                             <label className="block text-sm font-medium text-gray-900 mb-2">Title</label>
-                            <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} placeholder="Link title" />
+                            <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Link title" />
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-900 mb-2">URL</label>
