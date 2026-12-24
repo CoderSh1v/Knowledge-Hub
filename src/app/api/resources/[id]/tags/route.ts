@@ -1,37 +1,75 @@
+import { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/db";
 import verifySession from "@/lib/verifySession";
+import z from "zod"
 
+const tagPostSchema = z.object({
+    tagName: z.string().trim().toLowerCase().min(1).max(20)
+})
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await verifySession();
     if (!session.success)
         return Response.json({ message: session.message }, { status: session.status })
+
     const { id } = await params;
-
-    const { tagName } = await req.json()
-    let tag = await prisma.tag.findUnique({ where: { userId_name: { userId: session.userId, name: tagName.trim().toLowerCase() } } })
-
-    if (tag) {
-        const resourceTag = await prisma.resourceTag.upsert({
-            where: { resourceId_tagId: { resourceId: id, tagId: tag.id } },
-            update: {},
-            create: {
-                resource: { connect: { id } },
-                tag: { connect: { id: tag.id } }
-            }
-        })
-        if (!resourceTag) return Response.json({ message: "Problem in creating resourcetag " }, { status: 400 })
+    let request: unknown
+    try {
+        request = await req.json();
+    } catch (error) {
+        return Response.json({ message: "Invalid JSON body" }, { status: 400 });
     }
-    else {
-        tag = await prisma.tag.create({
+
+    const result = tagPostSchema.safeParse(request)
+    if (!result.success)
+        return Response.json({ message: "Validation failed", errors: result.error.issues }, { status: 400 })
+
+    const tagName = result.data.tagName
+    try {
+        const tag = await prisma.resourceTag.create({
             data: {
-                user: { connect: { id: session.userId } },
-                name: tagName.trim().toLowerCase(),
-                resourceTags: {
-                    create: { resourceId: id }
+                resource: { connect: { id, userId: session.userId, deletedAt: null, project: { deletedAt: null, userId: session.userId } } },
+                tag: {
+                    connectOrCreate: {
+                        where: {
+                            userId_name: { userId: session.userId, name: tagName },
+                        },
+                        create: {
+                            name: tagName,
+                            user: { connect: { id: session.userId } }
+                        }
+                    }
+                }
+
+            },
+            select: {
+                tag: {
+                    select: {
+                        id: true,
+                        name: true
+                    }
                 }
             }
         })
-    }
-    return Response.json({ message: "Tag Created", tag }, { status: 201 })
-}
 
+        return Response.json({ message: "Tag added", tag: tag.tag }, { status: 201 })
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError) {
+            switch (error.code) {
+                case "P2002":
+                    return Response.json({ message: "Tag association or uniqueness conflict" }, { status: 409 });
+                case "P2025":
+                    return Response.json({ message: "Resource or required record not found" }, { status: 404 });
+
+                case "P2003":
+                    return Response.json({ message: "Related record unavailable" }, { status: 409 });
+
+                case "P2034":
+                    return Response.json({ message: "Concurrent operation conflict. Please retry." }, { status: 409 });
+            }
+        }
+
+        console.error("Tag creation failed", error);
+
+        return Response.json({ message: "An unexpected error occurred" }, { status: 500 });
+    }
+}
