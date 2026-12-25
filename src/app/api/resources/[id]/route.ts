@@ -1,8 +1,10 @@
 import prisma from "@/lib/db";
 import verifySession from "@/lib/verifySession";
-import { uploadCloudinaryFile } from "@/lib/cloudinary"
 import { Prisma } from "@/generated/prisma/client";
 import z from "zod"
+import { verifyMimeType } from "@/app/utils/verifyMimeType";
+import { ApiError } from "@/app/utils/ApiError"
+import { deleteCloudinaryFile } from "@/lib/cloudinary";
 
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -68,16 +70,19 @@ const patchResourceRequestSchema = z.object({
         name: z.string().trim().min(1).max(20).optional(),
         description: z.string().trim().max(200).optional(),
         externalLink: z.url().optional(),
-        content: z.string().optional()
+        content: z.string().optional(),
+        fileId: z.string().trim().min(1).optional()
     }),
     resourceType: z.enum(["PDF", "LINK", "NOTE", "IMAGE"])
 }).transform((data) => {
     if (data.resourceType === "LINK") {
         data.body.content = undefined
+        data.body.fileId = undefined
     }
     if (data.resourceType === "NOTE") {
         data.body.externalLink = undefined
         data.body.description = undefined
+        data.body.fileId = undefined
     }
     if (data.resourceType === "PDF" || data.resourceType === "IMAGE") {
         data.body.externalLink = undefined
@@ -88,11 +93,6 @@ const patchResourceRequestSchema = z.object({
 }).superRefine((data, ctx) => {
     if (!Object.values(data.body).some(value => value !== undefined))
         ctx.addIssue({ code: "custom", message: "At least one field is required", path: ["body"] })
-
-
-    if (data.resourceType === "PDF" || data.resourceType === "IMAGE") {
-        // will update when PUT will be updated
-    }
 })
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -129,11 +129,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         if (!result.success)
             return Response.json({ message: "Validation failed", errors: result.error.issues }, { status: 400 })
 
-        const { name, ...rest } = result.data.body;
+        const { name, fileId, ...rest } = result.data.body;
 
         const body = { ...rest, title: name?.toLowerCase(), displayName: name }
 
-        await prisma.$transaction(async (tx) => {
+        const deletedFile = await prisma.$transaction(async (tx) => {
             const resource = await tx.resource.update({
                 where: {
                     id, deletedAt: null, userId: session.userId,
@@ -141,8 +141,38 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                 },
                 data: body
             })
+            let previousFile
+            if (fileId && (result.data.resourceType == "IMAGE" || result.data.resourceType == "PDF")) {
+                previousFile = await tx.file.update({
+                    where: { resourceId: id, resource: { id, deletedAt: null, userId: session.userId }, status: "ATTACHED", userId: session.userId, deletedAt: null },
+                    data: {
+                        status: "DELETING",
+                        resource: { disconnect: true }
+                    },
+                    select: {
+                        id: true,
+                        publicId: true
+                    }
+                })
+                const file = await tx.file.update({
+                    where: {
+                        id: result.data.body.fileId,
+                        userId: session.userId,
+                        status: "PENDING",
+                        AND: [{ resourceId: null }, { deletedAt: null }]
+                    },
+                    data: {
+                        status: "ATTACHED",
+                        resource: { connect: { id } }
+                    }
+                })
+                const validation = verifyMimeType(result.data.resourceType, file.mimeType)
+                if (!validation.success)
+                    throw new ApiError(validation.message, validation.status)
 
-            const data = Object.entries(body).filter(([_, value]) => value != null).map(([key]) => key);
+
+            }
+            const data = Object.entries(result.data.body).filter(([_, value]) => value != null).map(([key]) => key);
             if (!(data.length == 1 && data[0] === 'content'))
                 await tx.activityLog.create({
                     data: {
@@ -156,11 +186,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
                     }
                 })
 
-
+            return previousFile
         })
-
+        try {
+            if (deletedFile?.publicId) {
+                const result = await deleteCloudinaryFile(deletedFile.publicId)
+                if (result.success) {
+                    await prisma.file.delete({
+                        where: { status: "DELETING", userId: session.userId, id: deletedFile.id }
+                    })
+                }
+            }
+        } catch (error) {
+            console.error("Cloudinary deletoion failed or API response failed", error)
+            return Response.json({ message: "Updated" }, { status: 200 })
+        }
         return Response.json({ message: "Updated" }, { status: 200 })
     } catch (error) {
+        if (error instanceof ApiError)
+            return Response.json({ message: error.message }, { status: error.status });
         if (error instanceof Prisma.PrismaClientKnownRequestError) {
             switch (error.code) {
                 case "P2025":
@@ -178,69 +222,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 }
 
-// Using PUT cause patch has been written already for link and note data (will do this later if found issues)
-// This PUT is for File (PDF,IMAGE) Data 
-export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-    const session = await verifySession();
-    if (!session.success)
-        return Response.json({ message: session.message }, { status: session.status })
-    const { id } = await params
 
-    const body = await req.formData()
-    const title = body.get('title')?.slice() as string
-    const description = body.get('description') as string
-    const file = body.get('file')
 
-    const existingResource = await prisma.resource.findFirst({
-        where: { id, userId: session.userId, deletedAt: null },
-        include: { file: true }
-    })
-
-    if (!existingResource) {
-        return Response.json(
-            { message: "Resource not found" },
-            { status: 404 }
-        )
-    }
-    let resourceData: Prisma.ResourceUpdateInput = {
-        title: title.toLowerCase(),
-        displayName: title,
-        description: description,
-    }
-
-    if (file) {
-        if (!(file instanceof File) || file.size >= (5 * 1024 * 1024))
-            return Response.json({ message: "Invalid file upload" }, { status: 400 })
-
-        const result = await uploadCloudinaryFile(file, session.userId)
-        if (result.success == false) return Response.json({ message: result.message }, { status: result.status })
-        resourceData.file = {
-            update: {
-                fileName: file.name,
-                fileSize: file.size,
-                mimeType: file.type,
-                fileURL: result.secure_url,
-                publicId: result.public_id
-            }
-        }
-    }
-
-    await prisma.resource.update({
-        where: { userId: session.userId, id },
-        data: resourceData
-    })
-
-    await prisma.file.update({
-        where: {
-            id: existingResource.file?.id,
-            resourceId: id,
-            userId: session.userId
-        },
-        data: { deletedAt: new Date() }
-    })
-    return new Response(null, { status: 204 })
-
-}
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
     const session = await verifySession();
     if (!session.success)

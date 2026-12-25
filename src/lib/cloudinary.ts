@@ -49,14 +49,24 @@ export async function uploadCloudinaryFile(file: File, userId: string) {
 }
 
 export async function deleteCloudinaryFile(publicId: string) {
-    const result = await cloudinary.uploader.destroy(publicId, {
-        resource_type: "image",
-        invalidate: true,
-    });
+    try {
+        const result = await cloudinary.uploader.destroy(publicId, {
+            resource_type: "image",
+            invalidate: true,
+        });
 
-    if (result.result !== "ok" && result.result !== "not found") {
-        throw new Error("Cloudinary deletion failed");
+        if (result.result !== "ok" && result.result !== "not found")
+            throw new Error()
+
+
+        return { ...result, success: true as const }
     }
+    catch (error) {
+        console.error("Cloudinary deletion failed:", error)
 
-    return result;
+        return {
+            message: "File deletion failed",
+            success: false as const
+        }
+    }
 }
