@@ -5,31 +5,78 @@ import Navbar from '@/components/navbar'
 import { toast } from 'sonner'
 import { NoteView, ResourceProps } from '@/components/resources/single resource UI/NoteView'
 import { LinkView } from '@/components/resources/single resource UI/LinkView'
-import { redirect } from 'next/navigation'
+import { useRouter } from "next/navigation"
 import DeleteResourceButton from '@/components/resources/deleteResource'
 import { Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button'
 import ShowAndEditTags from '@/components/resources/ShowAndEditTags'
 import { FileView } from '@/components/resources/single resource UI/FileView'
+import { FolderX } from 'lucide-react'
 
 const SingleResource = () => {
   const params = useParams<{ id: string }>()
   const [resource, setResource] = useState<ResourceProps["resource"] | null>(null)
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [key, setKey] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [notFound, setNotFound] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const router = useRouter()
 
   useEffect(() => { getSingleResource() }, [])
+
   async function getSingleResource() {
-    const response = await fetch(`/api/resources/${params.id}`)
-    const data = await response.json();
-    if (!response.ok) {
-      toast.error(data.message)
-      return
+    setError(null)
+    setNotFound(false)
+    try {
+      const response = await fetch(`/api/resources/${params.id}`)
+      if (response.status === 404) {
+        setNotFound(true)
+        setResource(null)
+        return
+      }
+
+      if (response.status === 401) {
+        router.replace("/signin?reason=session_expired")
+        return
+      }
+
+      if (!response.ok) { throw new Error("Unable to load resource") }
+
+      const data = await response.json()
+      setResource(data.resource)
     }
-    setResource(data.resource)
+    catch { setError("Unable to load resource. Please try again") }
+    finally { setLoading(false) }
   }
 
-  if (!resource) return (<><Navbar />Loading...</>)
-  if (resource.deletedAt) redirect(`/dashboard`)
+  if (loading)
+    return <><Navbar />Loading...</>;
+
+
+  if (error)
+    return (
+      <> <Navbar />
+        <div className="flex flex-col items-center gap-4 py-12">
+          <p className="text-red-500">{error}</p>
+          <Button onClick={() => {
+            setLoading(true)
+            getSingleResource()
+          }}>Retry</Button>
+        </div>
+      </>)
+
+
+  if (notFound || !resource) return (
+    <div className="flex flex-col items-center justify-center gap-2 py-12">
+      <FolderX className="h-10 w-10 text-muted-foreground" />
+      <p className="text-lg font-medium">Resource not found</p>
+      <p className="text-base text-muted-foreground">
+        This resource may have been deleted or moved.
+      </p>
+    </div>
+  )
 
   let whichResourceToShow;
   switch (resource.type) {
@@ -42,11 +89,11 @@ const SingleResource = () => {
       break;
 
     case "PDF":
-      whichResourceToShow =<FileView resource={resource} key={resource.id} isEditing={isEditing} setIsEditing={setIsEditing} /> 
-      break;
-
     case "IMAGE":
-      whichResourceToShow =<FileView resource={resource} key={resource.id} isEditing={isEditing} setIsEditing={setIsEditing} /> 
+      whichResourceToShow = (<FileView resource={resource} key={`${resource.id}-${key}`}
+        isEditing={isEditing} setIsEditing={setIsEditing} onSuccess={getSingleResource}
+        isSubmitting={isSaving} setIsSubmitting={setIsSaving} />
+      )
       break;
 
     default:
@@ -65,11 +112,18 @@ const SingleResource = () => {
             <div className="flex items-start justify-between mb-1">
               <h1 className="text-4xl font-bold text-gray-900">{resource.displayName}</h1>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => { setIsEditing(!isEditing) }}>
+                <Button variant="outline" disabled={isSaving}
+                  onClick={() => {
+                    setKey(prev => prev + 1)
+                    setIsEditing(prev => !prev)
+                  }}>
                   <Pencil className="w-4 h-4 mr-2" />
-                  {isEditing ? 'Cancel' : 'Edit'}
+                  {isEditing ? "Cancel" : "Edit"}
                 </Button>
-                <DeleteResourceButton id={resource.id} projectId={resource.projectId} />
+
+                {!isEditing && !isSaving && (
+                  <DeleteResourceButton id={resource.id} projectId={resource.projectId} />
+                )}
               </div>
             </div>
           </div>
