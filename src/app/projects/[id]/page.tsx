@@ -1,7 +1,6 @@
 "use client"
 import { useParams } from "next/navigation"
 import { useEffect, useState } from "react"
-import { toast } from "sonner"
 import { statusConfig } from '@/components/dashboard/projectCard'
 import DeleteButton from '@/components/projects/deleteProject'
 import Navbar from '@/components/navbar'
@@ -10,11 +9,14 @@ import EditButton from '@/components/projects/editDialog'
 import CreateResourceDialog from '@/components/projects/createResourceDialog'
 import { FolderX } from "lucide-react"
 import ResourceSection from "@/components/resources/resourceSection"
+import { useRouter } from "next/navigation"
+import { Button } from '@/components/ui/button'
+
 
 type Project = {
     name: string,
     id: string,
-    description?: string ,
+    description?: string,
     status: 'ACTIVE' | 'ARCHIVED',
     userId: string,
     createdAt: string,
@@ -27,24 +29,47 @@ const SingleProject = () => {
     const [project, setProject] = useState<Project | null>(null)
     const [resources, setResources] = useState([])
     const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+    const router = useRouter()
 
     useEffect(() => { getProject() }, [])
 
     const getProject = async () => {
         setLoading(true)
-        const response = await fetch(`/api/projects/${params.id}`)
-        const data = await response.json()
-        if (!response.ok) {
-            toast.error(data.message)
-            setLoading(false)
-            return
+        try {
+            const response = await fetch(`/api/projects/${params.id}`)
+            if (response.status === 401) {
+                router.replace("/signin?reason=session_expired")
+                return
+            }
+            if (response.status === 404) {
+                setProject(null)
+                setError(null)
+                return
+            }
+
+
+            if (!response.ok) { throw new Error("Unable to load resources/projects") }
+            const data = await response.json()
+
+            setProject(data.project)
+            setResources(data.resources)
+            setError(null)
+        } catch (error) {
+            setError("Unable to load projects. Please try again")
         }
-        setProject(data.project)
-        setResources(data.resources)
-        setLoading(false)
+        finally { setLoading(false) }
     }
 
     if (loading) return <>Loading...</>
+    if (error)
+        return (
+            <> <Navbar />
+                <div className="flex flex-col items-center gap-4 py-12">
+                    <p className="text-red-500">{error}</p>
+                    <Button onClick={() => { getProject() }}>Retry</Button>
+                </div>
+            </>)
     if (!project) return (
         <div className="flex flex-col items-center justify-center gap-2 py-12">
             <FolderX className="h-10 w-10 text-muted-foreground" />

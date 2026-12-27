@@ -2,7 +2,6 @@
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Navbar from '@/components/navbar'
-import { toast } from 'sonner'
 import { NoteView, ResourceProps } from '@/components/resources/single resource UI/NoteView'
 import { LinkView } from '@/components/resources/single resource UI/LinkView'
 import { useRouter } from "next/navigation"
@@ -52,7 +51,7 @@ const SingleResource = () => {
   }
 
   if (loading)
-    return <><Navbar />Loading...</>;
+    return <><Navbar />Loading...</>
 
 
   if (error)
