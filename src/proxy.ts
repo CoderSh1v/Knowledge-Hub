@@ -8,6 +8,6 @@ export default async function proxy(request: NextRequest) {
     return NextResponse.next()
 }
 export const config = {
-    matcher: ['/dashboard', '/projects/:path*', '/resources/:path*',]
+    matcher: ['/dashboard', '/projects/:path*', '/resources/:path*', "/profile/:path*"]
 }
 
