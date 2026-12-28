@@ -1,19 +1,24 @@
 import z from "zod"
+
+const passwordSchema = z.string()
+    .min(15, { message: "Password must contain at least 15 characters" })
+    .max(64, { message: "Password cannot contain more than 64 characters" })
+
 export const signUpSchema = z.object({
     name: z.string().trim().min(1, "Name is required ").max(50),
     email: z.string().trim().toLowerCase()
         .pipe(z.email()),
-    password: z.string()
-        .min(15, { message: "Password must contain at least 15 characters" })
-        .max(64, { message: "Password cannot contain more than 64 characters" })
+    password: passwordSchema
 })
 
 export const signInSchema = z.object({
     email: z.string().trim().toLowerCase()
         .pipe(z.email()),
-    password: z.string()
-        .min(15, { message: "Password must contain at least 15 characters" })
-        .max(64, { message: "Password cannot contain more than 64 characters" })
+    password: passwordSchema
+})
+export const changePasswordSchema = z.object({
+    oldPassword: passwordSchema,
+    newPassword: passwordSchema
 })
 
 export const newProjectSchema = z.object({
