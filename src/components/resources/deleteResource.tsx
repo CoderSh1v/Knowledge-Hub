@@ -1,27 +1,35 @@
+import { useMutation } from "@/hooks/useMutation"
 import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, } from "@/components/ui/dialog"
 import { useRouter } from "next/navigation"
 import { ReactNode, useState } from "react"
 import { toast } from "sonner"
+import { apiRequest } from "@/lib/apiRequest"
 const DeleteResourceButton = ({ id, children, projectId, onDelete }: { id: string, projectId: string, children?: ReactNode, onDelete?: () => Promise<void> }) => {
-    const router = useRouter();
+    const router = useRouter()
     const [open, setOpen] = useState(false)
+    const { mutate, isPending } = useMutation()
+
     const deleteResource = async () => {
-        const response = await fetch(`/api/resources/${id}`, {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" }
-        })
-        if (response.ok) {
-            setOpen(false)
+        const result = await mutate(() =>
+            apiRequest<{ message: string }>(`/api/resources/${id}`, {
+                method: "DELETE"
+            })
+        )
+
+        if (!result?.success) return
+
+        setOpen(false)
+        toast.success("Resource moved to trash")
+
+        if (onDelete) {
+            await onDelete()
+        } else {
             router.replace(`/projects/${projectId}`)
-            toast.message("Resource moved to trash")
-            if (onDelete) onDelete()
-            return
         }
-        return toast.error("There was an error in deleting. Try Again")
     }
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(value) => { if (!isPending) setOpen(value) }}>
             <DialogTrigger asChild>
                 {children ?? <Button variant="destructive" size="lg" className="flex items-center gap-2 ml-auto">  Delete</Button>}
             </DialogTrigger>
@@ -35,9 +43,12 @@ const DeleteResourceButton = ({ id, children, projectId, onDelete }: { id: strin
 
                 <DialogFooter className="mt-6 gap-2 sm:justify-end">
                     <DialogClose asChild>
-                        <Button variant="outline">Close</Button>
+                        <Button variant="outline" disabled={isPending}>Close</Button>
                     </DialogClose>
-                    <Button variant="destructive" onClick={deleteResource} >Move to Trash</Button>
+
+                    <Button variant="destructive" disabled={isPending} onClick={deleteResource}>
+                        {isPending ? "Deleting..." : "Move to Trash"}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
