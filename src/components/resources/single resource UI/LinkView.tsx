@@ -1,72 +1,63 @@
-'use client';
+"use client"
 
-import { useState, Dispatch, SetStateAction } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ExternalLink } from 'lucide-react';
-import { ResourceProps } from './NoteView';
-import { toast } from 'sonner';
-import { useRouter } from 'next/navigation';
+import { z } from "zod"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import type { EditorProps } from "./NoteView"
 
-export function LinkView({ resource, isEditing, setIsEditing }: { resource: ResourceProps['resource'], isEditing: boolean, setIsEditing: Dispatch<SetStateAction<boolean>> }) {
-    const [editName, setEditName] = useState(resource.displayName);
-    const [editDescription, setEditDescription] = useState(resource.description || '');
-    const [editUrl, setEditUrl] = useState(resource.externalLink || '');
-    const router = useRouter();
+const linkSchema = z.object({
+    name: z.string().trim().min(1, "Enter a title").max(20),
+    externalLink: z.string().trim().pipe(
+        z.url({ protocol: /^https?$/, error: "Enter a valid HTTP or HTTPS URL" })),
+    description: z.string().trim().max(200)
+})
 
-    const handleSave = async () => {
-        const response = await fetch(`/api/resources/${resource.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                body: {
-                    name: editName.trim(),
-                    description: editDescription,
-                    externalLink: editUrl
-                }
-            })
-        })
-        const data = await response.json()
-        if (!response.ok) {
-            toast.error(data.message)
-            return
-        }
-        router.refresh()
-        setIsEditing(false);
-    };
+export function LinkView({ resource, isEditing, isPending, onSave }: EditorProps) {
+
+    if (!isEditing) {
+        const url = linkSchema.shape.externalLink.safeParse(resource.externalLink)
+        if (!url.success) return <p>Edit this resource to add a valid web link.</p>
+
+        return (
+            <a href={url.data} target="_blank" rel="noopener noreferrer"
+                className="break-all text-blue-600 underline">
+                {url.data}
+            </a>
+        )
+    }
 
     return (
-        <>
-            {resource.externalLink && (
-                <a href={resource.externalLink} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700 underline text-sm">
-                    {resource.externalLink}
-                    <ExternalLink className="w-4 h-4" />
-                </a>
-            )}
-            {/* Edit Form */}
-            {isEditing && (
-                <div className="bg-white rounded-lg border border-gray-200 p-8 mb-8">
-                    <div className="space-y-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-900 mb-2">Title</label>
-                            <Input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Link title" />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-900 mb-2">URL</label>
-                            <Input type="url" value={editUrl} onChange={(e) => setEditUrl(e.target.value)} placeholder="https://example.com" />
-                        </div>
-                        <div>
-                            <label className="block text-sm font-medium text-gray-900 mb-2">Description</label>
-                            <textarea value={editDescription} onChange={(e) => setEditDescription(e.target.value)} rows={4} className="w-full border border-gray-300 rounded-md p-2 text-sm" placeholder="Enter description" />
-                        </div>
-                        <Button onClick={handleSave} className="w-full">
-                            Save Changes
-                        </Button>
-                    </div>
-                </div>
-            )}
-        </>
+        <form className="rounded-lg border p-6" onSubmit={(event) => {
+            event.preventDefault()
+            const form = new FormData(event.currentTarget)
+            const result = linkSchema.safeParse(Object.fromEntries(form))
 
+            if (!result.success) {
+                toast.error(result.error.issues[0].message)
+                return
+            }
+            void onSave(result.data)
+        }}>
+            <fieldset disabled={isPending} className="grid gap-3">
+                <label htmlFor="name">Title</label>
+                <Input id="name" name="name" required maxLength={20}
+                    defaultValue={resource.displayName} />
 
-    );
+                <label htmlFor="externalLink">URL</label>
+
+                <Input id="externalLink" name="externalLink" type="url" required
+                    defaultValue={resource.externalLink ?? ""} />
+
+                <label htmlFor="description">Description</label>
+
+                <Textarea id="description" name="description" maxLength={200}
+                    defaultValue={resource.description ?? ""} />
+
+                <Button type="submit">
+                    {isPending ? "Saving..." : "Save changes"}
+                </Button>
+            </fieldset>
+        </form >)
 }

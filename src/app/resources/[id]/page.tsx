@@ -6,11 +6,15 @@ import { NoteView, ResourceProps } from '@/components/resources/single resource 
 import { LinkView } from '@/components/resources/single resource UI/LinkView'
 import { useRouter } from "next/navigation"
 import DeleteResourceButton from '@/components/resources/deleteResource'
-import { Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import ShowAndEditTags from '@/components/resources/ShowAndEditTags'
 import { FileView } from '@/components/resources/single resource UI/FileView'
 import { FolderX } from 'lucide-react'
+import type { ResourceEdit } from "@/components/resources/single resource UI/NoteView"
+import { useMutation } from "@/hooks/useMutation"
+import { apiRequest } from "@/lib/apiRequest"
+import { toast } from "sonner"
 
 const SingleResource = () => {
   const params = useParams<{ id: string }>()
@@ -20,7 +24,9 @@ const SingleResource = () => {
   const [key, setKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
+  const [isSavingFile, setIsSaving] = useState(false)
+  const { mutate, isPending } = useMutation()
+  const isSaving = isSavingFile || isPending
   const router = useRouter()
 
   useEffect(() => { getSingleResource() }, [])
@@ -76,28 +82,49 @@ const SingleResource = () => {
       </p>
     </div>
   )
+  const saveEdit = async (body: ResourceEdit) => {
+    const result = await mutate(() =>
+      apiRequest<{ message: string }>(`/api/resources/${resource.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body })
+      }
+      )
+    )
+    if (!result?.success) return
 
-  let whichResourceToShow;
+    const changes = "content" in body ? { content: body.content } : {
+      displayName: body.name,
+      externalLink: body.externalLink,
+      description: body.description
+    }
+    setResource({ ...resource, ...changes })
+    setIsEditing(false)
+    toast.success("Resource updated")
+  }
+
+  const editorProps = { resource, isEditing, isPending, onSave: saveEdit }
+
+  let whichResourceToShow
+
   switch (resource.type) {
-    case "NOTE":
-      whichResourceToShow = <NoteView resource={resource} key={resource.id} isEditing={isEditing} setIsEditing={setIsEditing} />
-      break;
+    case "NOTE": whichResourceToShow = (<NoteView key={resource.id} {...editorProps} />)
+      break
 
-    case "LINK":
-      whichResourceToShow = <LinkView resource={resource} key={resource.id} isEditing={isEditing} setIsEditing={setIsEditing} />
-      break;
+    case "LINK": whichResourceToShow = (<LinkView key={resource.id} {...editorProps} />)
+      break
 
     case "PDF":
     case "IMAGE":
-      whichResourceToShow = (<FileView resource={resource} key={`${resource.id}-${key}`}
-        isEditing={isEditing} setIsEditing={setIsEditing} onSuccess={getSingleResource}
-        isSubmitting={isSaving} setIsSubmitting={setIsSaving} />
+      whichResourceToShow = (
+        <FileView resource={resource} key={`${resource.id}-${key}`} isEditing={isEditing}
+          setIsEditing={setIsEditing} onSuccess={getSingleResource} isSubmitting={isSaving}
+          setIsSubmitting={setIsSaving} />
       )
-      break;
+      break
 
     default:
-      whichResourceToShow = <div className="text-center p-8">Unknown resource type</div>
-      break;
+      whichResourceToShow = (<div className="text-center p-8">Unknown resource type</div>)
   }
 
   return (

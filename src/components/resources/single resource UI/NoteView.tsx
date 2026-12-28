@@ -1,84 +1,73 @@
-'use client'
-import { useState, Dispatch, SetStateAction } from 'react';
-import { Button } from '@/components/ui/button';
-import { ResourceType } from '@/generated/prisma/enums';
-import { toast } from 'sonner';
+"use client"
 
-export interface ResourceTag {
-    id: string;
-    name: string;
+import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
+import type { ResourceType } from "@/generated/prisma/enums"
+
+export type ResourceTag = {
+    id: string
+    name: string
 }
 
-export interface ResourceProps {
+export type ResourceProps = {
     resource: {
-        id: string;
-        displayName: string;
-        content?: string | null;
-        resourceTags: ResourceTag[];
-        description?: string | null;
-        type: ResourceType;
-        externalLink?: string | null;
-        createdAt?: Date | null;
-        updatedAt?: Date | null;
-        file?: {
-            id: string,
-            fileName: string,
-            fileURL: string,
-            mimeType: string,
-            fileSize: number,
-            publicId: string,
-            createdAt: string
-        } | null;
-        deletedAt?: Date | null;
+        id: string
         projectId: string
+        displayName: string
+        type: ResourceType
+        resourceTags: ResourceTag[]
+        content?: string | null
+        description?: string | null
+        externalLink?: string | null
+        file?: {
+            fileURL: string
+            mimeType: string
+        } | null
+        deletedAt?: string | null
     }
 }
 
-export function NoteView({ resource, isEditing, setIsEditing }: { resource: ResourceProps['resource'], isEditing: boolean, setIsEditing: Dispatch<SetStateAction<boolean>> }) {
+export type ResourceEdit =
+    | { content: string }
+    | {
+        name: string
+        externalLink: string
+        description: string
+    }
 
-    const [editContent, setEditContent] = useState(resource.content || '');
+export type EditorProps = ResourceProps & {
+    isEditing: boolean
+    isPending: boolean
+    onSave: (body: ResourceEdit) => Promise<void>
+}
 
+export function NoteView({ resource, isEditing, isPending, onSave }: EditorProps) {
 
-    const handleSave = async () => {
-        const response = await fetch(`/api/resources/${resource.id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                body: {
-                    content: editContent
-                }
-            })
-        })
-        const data = await response.json()
-        if (!response.ok) {
-            toast.error(data.message)
-            return
-        }
-        setIsEditing(false);
-    };
+    if (!isEditing) {
+        return (
+            <p className="whitespace-pre-wrap wrap-break-word rounded-lg border p-6">
+                {resource.content || "No content yet. Click Edit to add content."}
+            </p>
+        )
+    }
 
     return (
-        <div className="bg-white rounded-lg border border-gray-200 p-8 mb-8">
-            {isEditing ? (
-                <div className="space-y-4">
-                    <label className="block text-sm font-medium text-gray-900 mb-2">
-                        Content
-                    </label>
-                    <textarea value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={15}
-                        className="w-full border border-gray-300 rounded-lg p-4 font-mono text-sm resize-none"
-                        placeholder="Enter your note content..."
-                    />
-                    <Button onClick={handleSave} className="w-full">
-                        Save Changes
-                    </Button>
-                </div>
-            ) : (
-                <div className="prose prose-sm max-w-none">
-                    <p className="text-gray-700 whitespace-pre-wrap leading-relaxed">
-                        {editContent || 'No content yet. Click Edit to add content.'}
-                    </p>
-                </div>
-            )}
-        </div>
-    );
+        <form
+            className="space-y-4 rounded-lg border p-6"
+            onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                void onSave({ content: String(form.get("content") ?? "") })
+            }}>
+            <label htmlFor="content">Content</label>
+
+            <Textarea id="content" name="content" rows={15}
+                className="min-h-72 font-mono" disabled={isPending}
+                defaultValue={resource.content ?? ""} />
+
+            <Button type="submit" disabled={isPending}>
+                {isPending ? "Saving..." : "Save changes"}
+            </Button>
+        </form>
+    )
 }
