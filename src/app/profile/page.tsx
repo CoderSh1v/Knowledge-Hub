@@ -8,6 +8,7 @@ import Navbar from "@/components/navbar"
 import { Button } from "@/components/ui/button"
 import { apiRequest } from "@/lib/apiRequest"
 import { ApiError } from "@/app/utils/ApiError"
+import ChangePasswordForm from "@/components/profile/ChangePasswordForm"
 
 type UserDetails = {
     name: string
@@ -139,6 +140,7 @@ export default function Profile() {
                             ))}
                         </div>
                     </div>
+                    <ChangePasswordForm />
                 </div >
             </main >
         </>
