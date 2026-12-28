@@ -1,19 +1,19 @@
 import z from "zod"
 export const signUpSchema = z.object({
-    name: z.string().trim().min(1, "Name is required "),
-    email: z.email({ error: (issue) => issue.input === "" ? "Email is required" : "Invalid email address" }),
+    name: z.string().trim().min(1, "Name is required ").max(50),
+    email: z.string().trim().toLowerCase()
+        .pipe(z.email()),
     password: z.string()
-        .trim()
-        .min(6, { message: "Password must contain at least 6 characters" })
-        .max(12, { message: "Password cannot contain more than 12 characters" })
+        .min(15, { message: "Password must contain at least 15 characters" })
+        .max(64, { message: "Password cannot contain more than 64 characters" })
 })
 
 export const signInSchema = z.object({
-    email: z.email({ error: (issue) => issue.input === "" ? "Email is required" : "Invalid email address" }),
+    email: z.string().trim().toLowerCase()
+        .pipe(z.email()),
     password: z.string()
-        .trim()
-        .min(6, { message: "Password must contain at least 6 characters" })
-        .max(12, { message: "Password cannot contain more than 12 characters" })
+        .min(15, { message: "Password must contain at least 15 characters" })
+        .max(64, { message: "Password cannot contain more than 64 characters" })
 })
 
 export const newProjectSchema = z.object({

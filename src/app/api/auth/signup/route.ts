@@ -1,27 +1,47 @@
-import prisma from "@/lib/db";
-import bcrypt from "bcryptjs";
-
+import prisma from "@/lib/db"
+import bcrypt from "bcryptjs"
+import { signUpSchema } from "@/lib/schema"
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 
 export async function POST(req: Request) {
-    const { name, email, password } = await req.json()
-    const hashedPassword = await bcrypt.hash(password, 8)
-    const user = await prisma.user.findUnique({ where: { email: email } });
-    if (user) {
-        return Response.json({
-            success: false,
-            message: "User already exists"
-        }, { status: 409 })
-    }
-    await prisma.user.create({
-        data: {
-            name: name,
-            email: email,
-            passwordHash: hashedPassword
+    try {
+        let request: unknown
+        try {
+            request = await req.json();
+        } catch (error) {
+            if (error instanceof SyntaxError)
+                return Response.json({ message: "Invalid JSON body" }, { status: 400 });
+            throw error
         }
-    })
+        const result = signUpSchema.safeParse(request)
+        if (!result.success)
+            return Response.json({ message: "Validation failed", errors: result.error.issues }, { status: 400 })
 
-    return Response.json({
-        success: true,
-        message: "User Created"
-    }, { status: 201 })
+        const { name, email, password } = result.data
+
+        const isPasswordTooLong = bcrypt.truncates(password)
+        if (isPasswordTooLong)
+            return Response.json({ message: "Validation failed- choose a shorter password" }, { status: 400 })
+
+
+        const hashedPassword = await bcrypt.hash(password, 10)
+        await prisma.user.create({
+            data: {
+                name: name,
+                email: email,
+                passwordHash: hashedPassword
+            }
+        })
+        return Response.json({ message: "User Created" }, { status: 201 })
+    } catch (error) {
+        if (error instanceof PrismaClientKnownRequestError) {
+            switch (error.code) {
+                case "P2002":
+                    return Response.json({ message: "User already exists" }, { status: 409 })
+            }
+        }
+
+        console.error(error)
+        return Response.json({ message: "Internal server error" }, { status: 500 })
+    }
 }
