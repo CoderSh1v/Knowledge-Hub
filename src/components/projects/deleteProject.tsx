@@ -2,19 +2,22 @@ import { Button } from "../ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, } from "@/components/ui/dialog"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
+import { apiRequest } from "@/lib/apiRequest"
+import { useMutation } from "@/hooks/useMutation"
+
 const DeleteButton = ({ id }: { id: string }) => {
-    const router = useRouter();
-    const deleteProject = async() => {
-        const response = await fetch(`/api/projects/${id}`,{
-            method : "DELETE",
-            headers :{"Content-Type": "application/json"}
-        })
-        if(response.ok){
-            router.replace("/dashboard")
-            toast.message("Project moved to trash")
-            return
-        }
-        return toast.error("There was an error in deleting. Try Again")
+    const router = useRouter()
+    const { mutate, isPending } = useMutation()
+
+    async function deleteProject() {
+        const result = await mutate(() =>
+            apiRequest<{ message: string }>
+                (`/api/projects/${id}`, { method: "DELETE" })
+        )
+
+        if (!result?.success) return
+        toast.success("Project moved to trash")
+        router.replace("/dashboard")
     }
 
     return (
@@ -23,7 +26,6 @@ const DeleteButton = ({ id }: { id: string }) => {
                 <Button variant="destructive" size="lg" className="flex items-center gap-2 ml-auto">  Delete</Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">
-
                 <DialogHeader className="space-y-3">
                     <DialogTitle className="text-xl">Move project to trash?</DialogTitle>
                     <DialogDescription className="text-base leading-relaxed">
@@ -35,7 +37,9 @@ const DeleteButton = ({ id }: { id: string }) => {
                     <DialogClose asChild>
                         <Button variant="outline">Close</Button>
                     </DialogClose>
-                    <Button variant="destructive" onClick={deleteProject} >Move to Trash</Button>
+                    <Button disabled={isPending} onClick={deleteProject}>
+                        {isPending ? "Deleting..." : "Delete"}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

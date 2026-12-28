@@ -11,16 +11,15 @@ import { newProjectSchema } from "@/lib/schema"
 import { zodResolver } from "@hookform/resolvers/zod"
 import z from "zod"
 import { useState } from "react"
+import { useMutation } from "@/hooks/useMutation"
+import { apiRequest } from "@/lib/apiRequest"
 
 const EditButton = (
     { id, name, description, onSuccess }: { id: string, name: string, description?: string, onSuccess: () => Promise<void> }
 ) => {
     const [open, setOpen] = useState(false)
     type Inputs = z.infer<typeof newProjectSchema>
-    const {
-        register,
-        handleSubmit,
-        formState: { errors }
+    const { register, handleSubmit, formState: { errors }
     } = useForm<Inputs>({
         resolver: zodResolver(newProjectSchema),
         defaultValues: {
@@ -28,20 +27,29 @@ const EditButton = (
             description: description ?? ""
         }
     })
+
+    const { mutate, isPending } = useMutation()
+
     const onSubmit: SubmitHandler<Inputs> = async (formData) => {
-        const response = await fetch(`/api/projects/${id}`, {
-            method: "PATCH",
-            headers: { "Content-Type": 'application/json' },
-            body: JSON.stringify({ name: formData.title, description: formData.description })
-        })
-        const data = await response.json()
-        if (!response.ok) return toast.error(data.message)
-        toast.message("Update Successfull")
+        const result = await mutate(() =>
+            apiRequest<{ message: string }>(`/api/projects/${id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: formData.title,
+                    description: formData.description
+                })
+            })
+        )
+
+        if (!result?.success) return
+
+        toast.success("Project updated successfully")
         setOpen(false)
         await onSuccess()
     }
     return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(value) => { if (!isPending) setOpen(value) }}>
             <DialogTrigger asChild>
                 <Button variant="outline" size="lg" className="flex items-center gap-2" onClick={() => setOpen(true)}> Edit</Button>
             </DialogTrigger>
@@ -64,9 +72,12 @@ const EditButton = (
                     </FieldGroup>
                     <DialogFooter className="flex justify-center">
                         <DialogClose asChild>
-                            <Button type="button" >Cancel </Button>
+                            <Button type="button" disabled={isPending}>Cancel</Button>
                         </DialogClose>
-                        <Button type="submit" >Save Changes </Button><br />
+
+                        <Button type="submit" disabled={isPending}>
+                            {isPending ? "Saving..." : "Save Changes"}
+                        </Button><br />
                     </DialogFooter>
                 </form>
             </DialogContent>

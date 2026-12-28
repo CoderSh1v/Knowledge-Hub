@@ -9,33 +9,35 @@ import { Field, FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { toast } from "sonner"
 import { useRouter } from "next/navigation"
+import { useMutation } from "@/hooks/useMutation"
+import { apiRequest } from "@/lib/apiRequest"
 
 const CreateProject = () => {
     const router = useRouter()
     type Inputs = z.infer<typeof newProjectSchema>
-    const {
-        register,
-        handleSubmit,
-        setError,
-        formState: { errors, isSubmitting }
+
+    const { register, handleSubmit, formState: { errors, isSubmitting }
     } = useForm<Inputs>({ resolver: zodResolver(newProjectSchema) })
-    const onSubmit: SubmitHandler<Inputs> = async (formData) => {
-        const response = await fetch("/api/projects", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(formData)
-        })
-        const data = await response.json()
-        if (!response.ok) {
-            toast.error(data.message)
-            return setError("root.serverError", {
-                type: 'server',
-                message: data.message
-            })
+
+    type CreateProjectResponse = {
+        project: {
+            id: string
+            name: string
         }
-        router.push(`/projects/${data.project.id}`)
+    }
+    const { mutate } = useMutation()
+
+    const onSubmit: SubmitHandler<Inputs> = async (formData) => {
+        const result = await mutate(() =>
+            apiRequest<CreateProjectResponse>("/api/projects", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(formData)
+            })
+        )
+        if (!result?.success) return
+        router.push(`/projects/${result.data.project.id}`)
     }
 
     return (
